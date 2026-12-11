@@ -25,7 +25,8 @@ select
     cast(l.net_line_amount * r.commission_rate as decimal(12, 4))        as commission_amount,
     -- flags
     l.is_quantity_outlier,
-    l.is_discount_missing
+    l.is_discount_missing,
+    l.is_tip_missing
 from {{ ref('int_order_lines') }} as l
 left join {{ ref('dim_date') }} as d
     on d.full_date = l.order_date

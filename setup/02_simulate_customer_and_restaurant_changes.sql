@@ -20,7 +20,9 @@ insert into fp_raw.orders (
 select
     (select max(src_row_number) from fp_raw.orders) + row_number() over (order by m.item_id),
     900001,
-    cast(current_timestamp as timestamp),
+    -- UTC on purpose: dbt stamps snapshot versions in UTC, so a local time can land on the
+    -- previous day and attach this order to the old version.
+    convert_timezone('UTC', current_timestamp())::timestamp_ntz,
     c.customer_id, c.first_name || ' ' || c.last_name, c.email, c.city, c.zip, c.state,
     r.restaurant_id, r.restaurant_name, r.cuisine,
     2,

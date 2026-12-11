@@ -37,6 +37,13 @@ models:
           - accepted_values:
               arguments:
                 values: ['Bronze', 'Silver', 'Gold']
+      - name: email
+        description: >
+          20 customers have no email. Stored as 'No email on file' so a win back list shows the gap instead
+          of a blank (Milestone 2, Query 9). A NULL here means the label was lost and marketing would not see
+          who cannot be reached.
+        data_tests:
+          - not_null
       - name: is_current
         description: >
           Y or N. Reports about customers today filter on Y. Anything else means the filter silently
@@ -165,6 +172,13 @@ models:
               arguments:
                 to: ref('dim_order_profile')
                 field: order_profile_key
+      - name: is_tip_missing
+        description: >
+          TRUE on lines of the 460 orders with no tip recorded. Must never be NULL, because any average tip
+          filters on it. If it were lost, AVG(tip) would count those orders as zero tips and report drivers
+          as tipped 16 to 20% less than they are (Milestone 2, Query 3).
+        data_tests:
+          - not_null
       - name: commission_amount
         description: >
           net_line_amount times the commission rate in force on the order date. NULL here means the

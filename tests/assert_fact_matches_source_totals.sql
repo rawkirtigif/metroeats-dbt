@@ -1,4 +1,5 @@
--- Business rule: the fact must keep exactly the lines and the gross dollars of the raw export.
+-- Business rule: the fact must keep exactly the lines and the gross dollars of the cleaned export
+-- (5,008 lines once the 3 duplicate lines are removed in staging).
 -- A join that fans out (a duplicated dimension version) or drops rows (a point in time miss
 -- on an inner join) moves one of these two numbers, so both are compared to staging.
 with fact as (

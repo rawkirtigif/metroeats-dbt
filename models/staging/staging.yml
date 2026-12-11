@@ -3,6 +3,16 @@ version: 2
 models:
   - name: stg_metroeats__orders
     description: One row per raw order line, cleaned and typed. Customer, restaurant and item copies are dropped.
+    data_tests:
+      # Every business column together must be unique. The raw export has 3 lines that repeat the line above
+      # them (2 exactly, 1 apart from casing). If the QUALIFY that removes them is ever lost, those lines reach
+      # the fact, quantity and revenue are counted twice (Salads alone gains $6.99) and gross sales drift away
+      # from the 3NF design in Milestone 1.
+      - unique_combination:
+          arguments:
+            combination_of_columns: ['order_id', 'order_datetime', 'customer_id', 'restaurant_id', 'driver_id',
+                                     'item_id', 'unit_price', 'quantity', 'line_total', 'discount', 'tip',
+                                     'payment_method', 'order_status']
     columns:
       - name: order_id
         description: >

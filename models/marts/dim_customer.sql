@@ -14,7 +14,7 @@ select
     v.first_name,
     v.last_name,
     v.full_name,
-    v.email,
+    coalesce(v.email, 'No email on file')                                         as email,   -- 20 customers have none (Milestone 2, Query 9)
     coalesce(v.phone, 'Unknown')                                                  as phone,
     v.city,
     v.state,
