@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: fp_raw
+    description: >
+      MetroEats raw export exactly as delivered (the FP_RAW schema built in
+      Milestone 1). Nothing in this schema is cleaned.
+    database: "{{ var('raw_database', target.database) }}"
+    schema: "{{ var('raw_schema') }}"
+    tables:
+      - name: orders
+        description: One row per order line item. Customer, restaurant and item attributes repeat on every line.
+      - name: customers
+      - name: restaurants
+      - name: menu_items
+      - name: drivers

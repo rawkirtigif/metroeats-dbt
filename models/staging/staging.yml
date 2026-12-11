@@ -1,0 +1,144 @@
+version: 2
+
+models:
+  - name: stg_metroeats__orders
+    description: One row per raw order line, cleaned and typed. Customer, restaurant and item copies are dropped.
+    columns:
+      - name: order_id
+        description: >
+          Order number. Not unique here because an order has several lines. Must be present because
+          everything downstream (tip allocation, line numbering, the fact's degenerate key) is grouped by it.
+          A NULL order_id would collapse unrelated lines into one NULL group and attach their tips to each other.
+        data_tests:
+          - not_null
+      - name: customer_id
+        description: >
+          Customer on the order. Every value must exist in stg_metroeats__customers. An orphan id means
+          dim_customer has no row to join, fct_order_lines.customer_key goes NULL, and that revenue
+          disappears from every customer and loyalty tier report.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_metroeats__customers')
+                field: customer_id
+      - name: restaurant_id
+        description: >
+          Restaurant on the order. An orphan id means the order cannot be tied to a cuisine, city or
+          commission rate, so commission_amount is NULL and platform revenue is understated.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_metroeats__restaurants')
+                field: restaurant_id
+      - name: item_id
+        description: >
+          Menu item on the line. An orphan id drops the line out of every item category analysis, so
+          category shares of revenue stop adding to 100%.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_metroeats__menu_items')
+                field: item_id
+      - name: driver_id
+        description: >
+          Driver on the order. An orphan id leaves the line without a driver_key, so delivery
+          performance by region undercounts that region.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_metroeats__drivers')
+                field: driver_id
+      - name: payment_method
+        description: >
+          Raw has card, Card, paypal, PayPal and apple_pay, 5 spellings for 3 methods. dim_order_profile
+          joins on these exact labels, so a new spelling would get no order_profile_key and the line
+          would vanish from any payment mix report.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Card', 'PayPal', 'Apple Pay']
+      - name: order_status
+        description: >
+          Raw has Delivered, DELIVERED, delivered, Cancelled and cancelled. Revenue reports filter on
+          Delivered, so an unmapped spelling counts a cancelled order as revenue or drops a delivered
+          one. 297 orders are cancelled, so a miss moves the total by about 11%.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Delivered', 'Cancelled']
+      - name: quantity
+        description: >
+          Quantity should be 1, 2 or 3. 62 lines carry 99 and hold $85,523 of the $182,668 gross
+          (46.8%). Set to warn because the lines are real rows that are flagged downstream
+          (is_quantity_outlier), not deleted. If the flag were lost, top item and top restaurant
+          rankings would be decided by 62 rows.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+              config:
+                severity: warn
+
+  - name: stg_metroeats__customers
+    description: One row per customer. Input of snap_customers.
+    columns:
+      - name: customer_id
+        description: >
+          Unique key of snap_customers. A duplicate makes the snapshot unable to tell which row a
+          change belongs to, so it errors or merges two customers into one history.
+        data_tests:
+          - unique
+          - not_null
+      - name: loyalty_tier
+        description: >
+          Type 2 tracked attribute. Spend by tier at the time of the order only works if the values
+          stay Bronze, Silver or Gold. A new spelling would be read by the snapshot as a tier change
+          and create a version that never happened.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Bronze', 'Silver', 'Gold']
+
+  - name: stg_metroeats__restaurants
+    description: One row per restaurant location. Input of snap_restaurants.
+    columns:
+      - name: restaurant_id
+        description: Unique key of snap_restaurants. A duplicate merges two locations into one history.
+        data_tests:
+          - unique
+          - not_null
+      - name: commission_rate
+        description: >
+          Drives commission_amount on every line. A NULL rate makes commission_amount NULL for all
+          orders at that location, so platform revenue is understated for it.
+        data_tests:
+          - not_null
+
+  - name: stg_metroeats__menu_items
+    description: One row per menu item (restaurant_id intentionally dropped).
+    columns:
+      - name: item_id
+        description: >
+          Join key for dim_item. A duplicate item_id fans every order line for that item out into two
+          rows, which double counts its quantity and revenue.
+        data_tests:
+          - unique
+          - not_null
+      - name: item_category
+        description: >
+          Raw has 15 spellings of 5 categories. Cleaned to Appetizer, Entree, Side, Drink and Dessert.
+          An extra spelling splits a category in GROUP BY, so each category looks smaller than it is.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Appetizer', 'Entree', 'Side', 'Drink', 'Dessert']
+
+  - name: stg_metroeats__drivers
+    description: One row per driver.
+    columns:
+      - name: driver_id
+        description: Join key for dim_driver. A duplicate doubles every delivery handled by that driver.
+        data_tests:
+          - unique
+          - not_null

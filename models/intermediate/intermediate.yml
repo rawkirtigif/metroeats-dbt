@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: int_orders_order_level
+    description: One row per order. Rebuilds the true order tip that the export repeats on every line.
+    columns:
+      - name: order_id
+        description: >
+          Grain of this model changes from line to order here. If it is not unique, int_order_lines joins
+          each line to two order rows, every line doubles, and every allocated tip is counted twice.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_order_lines
+    description: Line level shape for the fact. Derives line_number, nets discounts, allocates tips and flags outliers.
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: ['order_id', 'line_number']
+    columns:
+      - name: tip_allocated_amount
+        description: >
+          Order tip spread over its lines by share of line_total. Must not be NULL. A NULL here drops that
+          line from SUM(tip), so tips fall short without any error.
+        data_tests:
+          - not_null
+
+  - name: int_customer_first_order
+    description: First order date per customer, used to backdate version 1 of dim_customer.
+    columns:
+      - name: customer_id
+        description: >
+          One row per customer. A duplicate would duplicate the customer's first dimension version in
+          dim_customer, and the point in time join would then match that customer twice.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_restaurant_first_order
+    description: First order date per restaurant, used to backdate version 1 of dim_restaurant.
+    columns:
+      - name: restaurant_id
+        description: One row per restaurant. A duplicate duplicates version 1 of dim_restaurant and doubles its lines.
+        data_tests:
+          - unique
+          - not_null

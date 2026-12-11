@@ -1,0 +1,19 @@
+# Copy to ~/.dbt/profiles.yml and fill in your Snowflake details.
+metroeats:
+  target: snowflake
+  outputs:
+    snowflake:
+      type: snowflake
+      account: <your_account_identifier>
+      user: <your_user>
+      password: <your_password>
+      role: <your_role>            # e.g. ACCOUNTADMIN on a trial account
+      database: ALY6600_DB
+      warehouse: <your_warehouse>  # e.g. COMPUTE_WH
+      schema: FP_DBT               # dbt default schema, models land in fp_staging, fp_intermediate, fp_marts and fp_snapshots
+      threads: 4
+    # Local check used to build this project (DuckDB, no account needed)
+    duckdb:
+      type: duckdb
+      path: metroeats.duckdb
+      threads: 4

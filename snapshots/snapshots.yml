@@ -1,0 +1,30 @@
+version: 2
+
+# SCD Type 2 snapshots. check strategy because the MetroEats export has no updated_at column,
+# so there is no timestamp that moves when a row changes. Both read staging, not raw, so a
+# casing fix (DELIVERED to Delivered, SAKURA HOUSE to Sakura House) never shows up as a fake change.
+
+snapshots:
+  - name: snap_customers
+    relation: ref('stg_metroeats__customers')
+    description: >
+      Customer history. Tracks loyalty_tier (spend by tier at the time of the order) and
+      city / state / zip (regional revenue by where the customer lived then).
+      Name, email and phone are not tracked: a change there is a correction and overwrites (Type 1).
+    config:
+      schema: fp_snapshots
+      unique_key: customer_id
+      strategy: check
+      check_cols: ['loyalty_tier', 'city', 'state', 'zip']
+
+  - name: snap_restaurants
+    relation: ref('stg_metroeats__restaurants')
+    description: >
+      Restaurant history. commission_rate decides what MetroEats earns on every order, and is_active
+      explains why a location stops appearing. 11 of 42 locations are inactive today and still own
+      1,350 historical order lines.
+    config:
+      schema: fp_snapshots
+      unique_key: restaurant_id
+      strategy: check
+      check_cols: ['commission_rate', 'is_active']

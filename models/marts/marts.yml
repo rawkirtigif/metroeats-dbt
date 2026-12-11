@@ -1,0 +1,173 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Calendar dimension from project variables calendar_start to calendar_end.
+    columns:
+      - name: date_key
+        description: >
+          YYYYMMDD key. The spine is generated, so an off by one in the range could repeat or skip a day.
+          A repeated date doubles every order on that day in monthly trends. A missing date drops its orders
+          and makes that month look like it lost volume.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_customer
+    description: Customer dimension, SCD Type 2 on loyalty_tier, city, state and zip.
+    columns:
+      - name: customer_key
+        description: >
+          Surrogate key and primary key. Must be unique because fct_order_lines joins on it. A duplicate
+          customer_key fans an order line out into two rows and inflates revenue for that customer's tier.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: >
+          Natural key. Not unique by design, since a customer with a tier change has two versions.
+          NULL would make the point in time join unable to find any version.
+        data_tests:
+          - not_null
+      - name: loyalty_tier
+        description: >
+          Type 2 attribute and the reason this dimension has history. The three values are the only tiers
+          the business knows. An unexpected value means revenue by tier has an unlabelled slice.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Bronze', 'Silver', 'Gold']
+      - name: is_current
+        description: >
+          Y or N. Reports about customers today filter on Y. Anything else means the filter silently
+          returns no rows or all versions, and current customer counts are wrong.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Y', 'N']
+
+  - name: dim_restaurant
+    description: Restaurant dimension, SCD Type 2 on commission_rate and is_active.
+    columns:
+      - name: restaurant_key
+        description: >
+          Surrogate and primary key. A duplicate makes the order lines of that location appear twice,
+          so its revenue, and the commission MetroEats earns from it, are both overstated.
+        data_tests:
+          - unique
+          - not_null
+      - name: is_current
+        description: Y or N, same reason as dim_customer.is_current. A wrong flag breaks "active locations today" counts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Y', 'N']
+
+  - name: dim_item
+    description: Item dimension, SCD Type 1.
+    columns:
+      - name: item_key
+        description: >
+          Surrogate and primary key. A duplicate item_key doubles the quantity and revenue of every line
+          for that item in category and price band reports.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_driver
+    description: Driver dimension, SCD Type 1.
+    columns:
+      - name: driver_key
+        description: Surrogate and primary key. A duplicate doubles every delivery for that driver and region.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_order_profile
+    description: Junk dimension of payment method by order status, 6 rows.
+    columns:
+      - name: order_profile_key
+        description: >
+          Surrogate and primary key. If the cross join produced a duplicate profile, every order with that
+          payment method and status would join twice and revenue would double for it.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_order_lines
+    description: One row per order line item. Star centre joined to six dimensions.
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: ['order_id', 'line_number']
+    columns:
+      - name: order_line_id
+        description: >
+          Primary key of the fact (order_id and line_number as one string). The fact must stay one row per
+          line after six joins. A duplicate means a join fanned out, and gross revenue, quantity and tips
+          are all overstated at once.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_date_key
+        description: >
+          Must exist in dim_date. A date outside the spine drops that order from every monthly trend,
+          so recent months look like volume fell when the calendar simply ended.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: customer_key
+        description: >
+          Point in time match to the customer version valid on the order date. NULL means no version covers
+          that date (version 1 was not backdated far enough) and the line has no tier or city.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: restaurant_key
+        description: >
+          Point in time match to the restaurant version valid on the order date. NULL means commission_amount
+          is NULL too, because the rate comes from this row.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_restaurant')
+                field: restaurant_key
+      - name: item_key
+        description: A NULL item_key drops the line from every category and price band report.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_item')
+                field: item_key
+      - name: driver_key
+        description: A NULL driver_key drops the line from delivery performance by region and vehicle.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_key
+      - name: order_profile_key
+        description: >
+          Built from payment_method and order_status labels. A NULL means a label was not mapped, and the
+          line cannot be separated into delivered and cancelled, so revenue counts cancelled orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_order_profile')
+                field: order_profile_key
+      - name: commission_amount
+        description: >
+          net_line_amount times the commission rate in force on the order date. NULL here means the
+          restaurant join failed, and MetroEats' own revenue is understated.
+        data_tests:
+          - not_null
